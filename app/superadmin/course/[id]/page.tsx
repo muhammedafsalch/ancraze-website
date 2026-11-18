@@ -1,6 +1,8 @@
 "use client";
 import { useState, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
+import { storage } from "@/lib/firebase";
+import { ref, uploadBytesResumable, getDownloadURL } from "firebase/storage";
 import {
   Plus,
   ChevronRight,
@@ -20,6 +22,7 @@ import {
   Edit3,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
+import MuxVideoPicker from "@/app/componets/MuxVideoPicker";
 
 export default function CourseDetailPage() {
   const params = useParams();
@@ -49,14 +52,31 @@ export default function CourseDetailPage() {
   const [editCourseTitle, setEditCourseTitle] = useState("");
   const [editCourseDescription, setEditCourseDescription] = useState("");
   const [editCoursePrice, setEditCoursePrice] = useState("");
+  const [editShowOnHomePage, setEditShowOnHomePage] = useState(true);
   const [editCoverImage, setEditCoverImage] = useState<string>("");
   const [editCoverImagePreview, setEditCoverImagePreview] = useState<string>("");
+  const [editBadge, setEditBadge] = useState("");
+  const [editTagline, setEditTagline] = useState("");
+  const [editDuration, setEditDuration] = useState("30 Days");
+  const [editValidity, setEditValidity] = useState("6 Months");
+  const [editLiveSessions, setEditLiveSessions] = useState("5 Live Sessions");
+  const [editFeatures, setEditFeatures] = useState("");
+  const [editWhoShouldJoin, setEditWhoShouldJoin] = useState("");
 
   // Module edit states
   const [editModuleTitle, setEditModuleTitle] = useState("");
   const [editModuleDay, setEditModuleDay] = useState("");
   const [editModuleQuestions, setEditModuleQuestions] = useState<any[]>([]);
   const [editModuleVideoUrl, setEditModuleVideoUrl] = useState("");
+  const [editModulePlaybackId, setEditModulePlaybackId] = useState("");
+  const [editSelectedMuxVideo, setEditSelectedMuxVideo] = useState<{
+    url: string;
+    playbackId: string;
+    assetId?: string;
+    thumbnailUrl?: string;
+    duration?: string;
+    name: string;
+  } | null>(null);
   const [editModuleVideoFile, setEditModuleVideoFile] = useState<File | null>(null);
   const [editModuleDuration, setEditModuleDuration] = useState("");
   const [currentEditQuestion, setCurrentEditQuestion] = useState("");
@@ -66,6 +86,15 @@ export default function CourseDetailPage() {
   const [moduleTitle, setModuleTitle] = useState("");
   const [moduleDay, setModuleDay] = useState("");
   const [videoFile, setVideoFile] = useState<File | null>(null);
+  const [selectedMuxVideo, setSelectedMuxVideo] = useState<{
+    url: string;
+    playbackId: string;
+    assetId?: string;
+    thumbnailUrl?: string;
+    duration?: string;
+    name: string;
+  } | null>(null);
+  const [selectedFirebaseVideoUrl, setSelectedFirebaseVideoUrl] = useState("");
   const [videoPreview, setVideoPreview] = useState("");
   const [moduleDuration, setModuleDuration] = useState("");
   const [questions, setQuestions] = useState<
@@ -73,6 +102,7 @@ export default function CourseDetailPage() {
   >([]);
   const [currentQuestion, setCurrentQuestion] = useState("");
   const [currentAnswer, setCurrentAnswer] = useState("");
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
 
   // Fetch course details and modules
   useEffect(() => {
@@ -233,10 +263,33 @@ export default function CourseDetailPage() {
     }
   };
 
-  const handleSubmitModule = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const uploadFile = (file: File, path: string, onProgress: (progress: number) => void): Promise<string> => {
+    return new Promise((resolve, reject) => {
+      const storageRef = ref(storage, path);
+      const uploadTask = uploadBytesResumable(storageRef, file);
+      uploadTask.on(
+        "state_changed",
+        (snapshot) => {
+          const progress = (snapshot.bytesTransferred / snapshot.totalBytes) * 100;
+          onProgress(Math.round(progress));
+        },
+        (error) => reject(error),
+        async () => {
+          const url = await getDownloadURL(uploadTask.snapshot.ref);
+          resolve(url);
+        }
+      );
+    });
+  };
+
+  const handleSubmitModule = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
     if (!moduleTitle.trim()) {
       alert("Please enter a module title");
+      return;
+    }
+    if (!moduleDay) {
+      alert("Please select a day for the module");
       return;
     }
     if (moduleTitle.trim().length < 3) {
@@ -246,44 +299,30 @@ export default function CourseDetailPage() {
 
     setModalLoading(true);
     try {
-      // First, handle video upload if exists
-      let videoUrl = '';
-      if (videoFile) {
-        try {
-          const videoFormData = new FormData();
-          videoFormData.append('video', videoFile!);
-          videoFormData.append('courseId', courseId);
+      const finalPlaybackId = selectedMuxVideo?.playbackId || "";
+      const finalVideoUrl = selectedMuxVideo?.url || (finalPlaybackId ? `https://stream.mux.com/${finalPlaybackId}.m3u8` : selectedFirebaseVideoUrl);
+      const finalThumbnail = selectedMuxVideo?.thumbnailUrl || (finalPlaybackId ? `https://image.mux.com/${finalPlaybackId}/thumbnail.jpg` : "");
+      const finalDuration = moduleDuration || selectedMuxVideo?.duration || "10 mins";
 
-          const videoRes = await fetch('/api/upload-video', {
-            method: 'POST',
-            body: videoFormData,
-          });
-
-          if (videoRes.ok) {
-            const videoData = await videoRes.json();
-            videoUrl = videoData.videoUrl;
-            console.log('✅ Video uploaded:', videoUrl);
-          }
-        } catch (videoError) {
-          console.error('⚠️ Video upload failed (continuing without video):', videoError);
-          // Continue without video
-        }
-      }
-
-      // Send module data as JSON (no files)
+      // Send module data as JSON
       const modulePayload = {
         courseId,
         moduleTitle,
         day: moduleDay,
-        videoUrl,
+        videoUrl: finalVideoUrl,
+        playbackId: finalPlaybackId,
+        assetId: selectedMuxVideo?.assetId || "",
+        thumbnailUrl: finalThumbnail,
+        streamType: finalPlaybackId ? "mux" : "legacy",
         questions,
-        duration: moduleDuration,
+        duration: finalDuration,
       };
 
       const response = await fetch("/api/modules", {
         method: "POST",
         headers: {
           'Content-Type': 'application/json',
+          'x-api-key': process.env.NEXT_PUBLIC_INTERNAL_API_KEY || "",
         },
         body: JSON.stringify(modulePayload),
       });
@@ -302,9 +341,11 @@ export default function CourseDetailPage() {
           id: data.moduleId,
           title: moduleTitle,
           day: moduleDay,
-          videoUrl: videoUrl,
+          videoUrl: finalVideoUrl,
+          playbackId: finalPlaybackId,
+          thumbnailUrl: finalThumbnail,
           questions: questions,
-          duration: moduleDuration,
+          duration: finalDuration,
           createdAt: new Date().toISOString(),
         }
       ]);
@@ -312,15 +353,17 @@ export default function CourseDetailPage() {
       // Reset form
       setModuleTitle("");
       setModuleDay("");
+      setSelectedMuxVideo(null);
       setVideoFile(null);
       setVideoPreview("");
+      setSelectedFirebaseVideoUrl("");
       setQuestions([]);
       setModuleDuration("");
       setCurrentQuestion("");
       setCurrentAnswer("");
       setShowModal(false);
 
-      alert("Module created successfully!");
+      alert("Module created successfully with Mux stream!");
     } catch (error) {
       console.error("❌ Error creating module:", error);
       alert(`Error creating module: ${error instanceof Error ? error.message : 'Unknown error'}`);
@@ -352,7 +395,19 @@ export default function CourseDetailPage() {
     setEditCourseTitle(courseData?.title || "");
     setEditCourseDescription(courseData?.description || "");
     setEditCoursePrice(courseData?.price?.toString() || "");
+    setEditShowOnHomePage(courseData?.showOnHomePage !== false);
     setEditCoverImagePreview(courseData?.coverImage || "");
+    setEditBadge(courseData?.badge || "");
+    setEditTagline(courseData?.tagline || "");
+    setEditDuration(courseData?.duration || "30 Days");
+    setEditValidity(courseData?.validity || "6 Months");
+    setEditLiveSessions(courseData?.liveSessions || "5 Live Sessions");
+    setEditFeatures(
+      Array.isArray(courseData?.features)
+        ? courseData.features.join("\n")
+        : courseData?.features || ""
+    );
+    setEditWhoShouldJoin(courseData?.whoShouldJoin || "");
     setShowEditCourseModal(true);
   };
 
@@ -395,7 +450,15 @@ export default function CourseDetailPage() {
           title: editCourseTitle,
           description: editCourseDescription,
           price: editCoursePrice,
+          showOnHomePage: editShowOnHomePage,
           coverImage: editCoverImage,
+          badge: editBadge,
+          tagline: editTagline,
+          duration: editDuration,
+          validity: editValidity,
+          liveSessions: editLiveSessions,
+          features: editFeatures,
+          whoShouldJoin: editWhoShouldJoin,
         }),
       });
 
@@ -410,7 +473,15 @@ export default function CourseDetailPage() {
         title: editCourseTitle,
         description: editCourseDescription,
         price: parseFloat(editCoursePrice),
+        showOnHomePage: editShowOnHomePage,
         coverImage: editCoverImagePreview,
+        badge: editBadge,
+        tagline: editTagline,
+        duration: editDuration,
+        validity: editValidity,
+        liveSessions: editLiveSessions,
+        features: editFeatures.split("\n").map((f) => f.trim()).filter(Boolean),
+        whoShouldJoin: editWhoShouldJoin,
       });
 
       setShowEditCourseModal(false);
@@ -457,7 +528,20 @@ export default function CourseDetailPage() {
     setEditModuleDay(module.day || "");
     setEditModuleQuestions(module.questions || []);
     setEditModuleVideoUrl(module.videoUrl || "");
+    setEditModulePlaybackId(module.playbackId || "");
     setEditModuleDuration(module.duration || "");
+    setEditSelectedMuxVideo(
+      module.playbackId
+        ? {
+            url: module.videoUrl || `https://stream.mux.com/${module.playbackId}.m3u8`,
+            playbackId: module.playbackId,
+            assetId: module.assetId || "",
+            thumbnailUrl: module.thumbnailUrl || `https://image.mux.com/${module.playbackId}/thumbnail.jpg`,
+            duration: module.duration,
+            name: module.title || "Mux Video",
+          }
+        : null
+    );
     setShowEditModuleModal(true);
   };
 
@@ -480,36 +564,29 @@ export default function CourseDetailPage() {
 
     setModalLoading(true);
     try {
-      let videoUrl = editModuleVideoUrl;
-
-      // Upload new video if selected
-      if (editModuleVideoFile) {
-        const videoFormData = new FormData();
-        videoFormData.append("video", editModuleVideoFile!);
-        videoFormData.append("courseId", courseId);
-
-        const videoRes = await fetch("/api/upload-video", {
-          method: "POST",
-          body: videoFormData,
-        });
-
-        if (videoRes.ok) {
-          const videoData = await videoRes.json();
-          videoUrl = videoData.videoUrl;
-        }
-      }
+      const finalPlaybackId = editSelectedMuxVideo?.playbackId || editingModule.playbackId || "";
+      const finalVideoUrl = editSelectedMuxVideo?.url || editModuleVideoUrl || (finalPlaybackId ? `https://stream.mux.com/${finalPlaybackId}.m3u8` : "");
+      const finalThumbnail = editSelectedMuxVideo?.thumbnailUrl || editingModule.thumbnailUrl || (finalPlaybackId ? `https://image.mux.com/${finalPlaybackId}/thumbnail.jpg` : "");
+      const finalDuration = editModuleDuration || editSelectedMuxVideo?.duration || editingModule.duration || "";
 
       const response = await fetch("/api/modules/update", {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: { 
+          "Content-Type": "application/json",
+          "x-api-key": process.env.NEXT_PUBLIC_INTERNAL_API_KEY || "",
+        },
         body: JSON.stringify({
           courseId,
           moduleId: editingModule.id,
           title: editModuleTitle,
           day: editModuleDay,
           questions: editModuleQuestions,
-          videoUrl,
-          duration: editModuleDuration,
+          videoUrl: finalVideoUrl,
+          playbackId: finalPlaybackId,
+          assetId: editSelectedMuxVideo?.assetId || editingModule.assetId || "",
+          thumbnailUrl: finalThumbnail,
+          streamType: "mux",
+          duration: finalDuration,
         }),
       });
 
@@ -522,12 +599,16 @@ export default function CourseDetailPage() {
         title: editModuleTitle,
         day: editModuleDay,
         questions: editModuleQuestions,
-        videoUrl,
-        duration: editModuleDuration,
+        videoUrl: finalVideoUrl,
+        playbackId: finalPlaybackId,
+        thumbnailUrl: finalThumbnail,
+        duration: finalDuration,
       };
 
       setModules(modules.map((m) => (m.id === editingModule.id ? updatedModule : m)));
       setShowEditModuleModal(false);
+      setEditingModule(null);
+      setEditSelectedMuxVideo(null);
       alert("Module updated successfully!");
     } catch (error) {
       console.error("Error updating module:", error);
@@ -538,9 +619,9 @@ export default function CourseDetailPage() {
   };
 
   return (
-    <div className="max-w-screen-2xl mx-auto px-4 lg:px-6 space-y-8 ">
+    <div className="max-w-7xl mx-auto px-4 lg:px-6 space-y-5 pb-8 ">
       {/* Sticky Top Bar */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-white p-4 sm:p-6 rounded-3xl border border-slate-100 shadow-sm">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-sm">
         <div className="flex items-center gap-3 sm:gap-4">
           <div className="h-12 w-12 sm:h-14 sm:w-14 bg-[#2A0066] rounded-2xl flex items-center justify-center text-white shadow-lg shadow-[#2A0066]/20">
             <PlayCircle size={26} />
@@ -572,7 +653,7 @@ export default function CourseDetailPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6 lg:gap-8">
+      <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-6">
         {/* Left Column: Toggled Curriculum */}
         <div className="xl:col-span-2 space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 px-1">
@@ -846,19 +927,106 @@ export default function CourseDetailPage() {
                   />
                 </div>
 
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-bold text-slate-700 mb-2">Top Badge Pill</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. POPULAR FOUNDATION, MOST COMPREHENSIVE"
+                      value={editBadge}
+                      onChange={(e) => setEditBadge(e.target.value)}
+                      className="w-full px-4 py-3 border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#2A0066] focus:border-transparent outline-none text-sm"
+                      disabled={modalLoading}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-bold text-slate-700 mb-2">Tagline / Subtitle</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Build Your Foundation. Start Speaking with Confidence."
+                      value={editTagline}
+                      onChange={(e) => setEditTagline(e.target.value)}
+                      className="w-full px-4 py-3 border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#2A0066] focus:border-transparent outline-none text-sm"
+                      disabled={modalLoading}
+                    />
+                  </div>
+                </div>
+
                 <div>
-                  <label className="block text-sm font-bold text-slate-700 mb-2">Description</label>
+                  <label className="block text-sm font-bold text-slate-700 mb-2">Description / Overview</label>
                   <textarea
                     value={editCourseDescription}
                     onChange={(e) => setEditCourseDescription(e.target.value)}
-                    rows={4}
-                    className="w-full px-4 py-3 border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#2A0066] focus:border-transparent outline-none resize-none"
+                    rows={3}
+                    className="w-full px-4 py-3 border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#2A0066] focus:border-transparent outline-none resize-none text-sm"
+                    disabled={modalLoading}
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1.5 uppercase">Duration</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. 30 Days / Self-Paced"
+                      value={editDuration}
+                      onChange={(e) => setEditDuration(e.target.value)}
+                      className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#2A0066] outline-none text-sm"
+                      disabled={modalLoading}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1.5 uppercase">App Validity</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. 6 Months"
+                      value={editValidity}
+                      onChange={(e) => setEditValidity(e.target.value)}
+                      className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#2A0066] outline-none text-sm"
+                      disabled={modalLoading}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1.5 uppercase">Live Sessions</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. 5 Live Sessions"
+                      value={editLiveSessions}
+                      onChange={(e) => setEditLiveSessions(e.target.value)}
+                      className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#2A0066] outline-none text-sm"
+                      disabled={modalLoading}
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-bold text-slate-700 mb-2">
+                    Course Features Checklist (One item per line)
+                  </label>
+                  <textarea
+                    value={editFeatures}
+                    onChange={(e) => setEditFeatures(e.target.value)}
+                    rows={5}
+                    placeholder="24/7 access to the Ancraze App&#10;Six months of app validity&#10;Pre-recorded lessons&#10;Innovative 20-Code Method"
+                    className="w-full px-4 py-3 border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#2A0066] focus:border-transparent outline-none resize-none text-xs font-mono"
                     disabled={modalLoading}
                   />
                 </div>
 
                 <div>
-                  <label className="block text-sm font-bold text-slate-700 mb-2">Price ($)</label>
+                  <label className="block text-sm font-bold text-slate-700 mb-2">Who Should Join</label>
+                  <textarea
+                    value={editWhoShouldJoin}
+                    onChange={(e) => setEditWhoShouldJoin(e.target.value)}
+                    rows={2}
+                    placeholder="Learners who want to establish a strong foundation..."
+                    className="w-full px-4 py-3 border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#2A0066] focus:border-transparent outline-none resize-none text-sm"
+                    disabled={modalLoading}
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-bold text-slate-700 mb-2">Price (₹)</label>
                   <input
                     type="number"
                     value={editCoursePrice}
@@ -895,6 +1063,24 @@ export default function CourseDetailPage() {
                       />
                     </div>
                   )}
+                </div>
+
+                {/* Show on Home Page Checkbox */}
+                <div className="p-4 bg-purple-50/60 border border-purple-200/80 rounded-xl flex items-start gap-3">
+                  <input
+                    type="checkbox"
+                    id="edit-show-homepage"
+                    checked={editShowOnHomePage}
+                    onChange={(e) => setEditShowOnHomePage(e.target.checked)}
+                    disabled={modalLoading}
+                    className="w-5 h-5 mt-0.5 rounded text-[#2A0066] focus:ring-[#2A0066] cursor-pointer"
+                  />
+                  <label htmlFor="edit-show-homepage" className="cursor-pointer">
+                    <p className="text-sm font-bold text-slate-900">Show on Home Page</p>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      When enabled, this course will appear in the &ldquo;Our Courses&rdquo; section on the website homepage.
+                    </p>
+                  </label>
                 </div>
 
                 <div className="flex gap-3 pt-4 border-t border-slate-100">
@@ -990,26 +1176,25 @@ export default function CourseDetailPage() {
                 </div>
 
                 <div>
-                  <label className="block text-sm font-bold text-slate-700 mb-2">Upload New Video (Optional)</label>
-                  <div className="border-2 border-dashed border-slate-200 rounded-xl p-6 text-center hover:border-[#2A0066] transition">
-                    <input
-                      type="file"
-                      accept="video/*"
-                      onChange={handleEditModuleVideoChange}
-                      disabled={modalLoading}
-                      className="hidden"
-                      id="edit-video-upload"
-                    />
-                    <label htmlFor="edit-video-upload" className="cursor-pointer block">
-                      <Upload size={24} className="mx-auto mb-2 text-slate-400" />
-                      <p className="text-sm font-bold text-slate-600">
-                        {editModuleVideoFile ? editModuleVideoFile.name : "Click to upload new video"}
-                      </p>
-                    </label>
-                  </div>
-                  {editModuleVideoUrl && !editModuleVideoFile && (
-                    <p className="text-xs text-slate-500 mt-2">Current video: {editModuleVideoUrl.split('/').pop()}</p>
-                  )}
+                  <label className="block text-sm font-bold text-slate-700 mb-2">Lesson Video (Mux Stream)</label>
+                  <MuxVideoPicker
+                    courseId={courseId}
+                    currentVideoUrl={editSelectedMuxVideo?.url || editModuleVideoUrl}
+                    currentPlaybackId={editSelectedMuxVideo?.playbackId || editModulePlaybackId}
+                    onVideoSelect={(v) => {
+                      setEditSelectedMuxVideo(v);
+                      setEditModuleVideoUrl(v.url);
+                      setEditModulePlaybackId(v.playbackId);
+                      if (v.duration && !editModuleDuration) {
+                        setEditModuleDuration(v.duration);
+                      }
+                    }}
+                    onClearVideo={() => {
+                      setEditSelectedMuxVideo(null);
+                      setEditModuleVideoUrl("");
+                      setEditModulePlaybackId("");
+                    }}
+                  />
                 </div>
 
                 <div>
@@ -1190,28 +1375,26 @@ export default function CourseDetailPage() {
                   />
                 </div>
 
-                {/* Video Upload */}
-                <div>
-                  <label className="block text-sm font-bold text-slate-700 mb-2">
-                    Upload Video
-                  </label>
-                  <div className="border-2 border-dashed border-slate-200 rounded-xl p-6 text-center hover:border-[#2A0066] transition">
-                    <input
-                      type="file"
-                      accept="video/*"
-                      onChange={handleVideoChange}
-                      disabled={modalLoading}
-                      className="hidden"
-                      id="video-upload"
-                    />
-                    <label htmlFor="video-upload" className="cursor-pointer block">
-                      <Upload size={24} className="mx-auto mb-2 text-slate-400" />
-                      <p className="text-sm font-bold text-slate-600">
-                        {videoFile ? videoFile.name : "Click to upload video"}
-                      </p>
-                      <p className="text-xs text-slate-400 mt-1">MP4, WebM, or other video formats</p>
-                    </label>
-                  </div>
+                {/* Video Selection / Upload via Mux */}
+                <div className="mb-6">
+                  <label className="block text-sm font-bold text-slate-700 mb-2">Lesson Video (Mux Stream)</label>
+                  <MuxVideoPicker
+                    courseId={courseId}
+                    currentVideoUrl={selectedMuxVideo?.url || ""}
+                    currentPlaybackId={selectedMuxVideo?.playbackId || ""}
+                    onVideoSelect={(v) => {
+                      setSelectedMuxVideo(v);
+                      if (v.duration && !moduleDuration) {
+                        setModuleDuration(v.duration);
+                      }
+                      if (v.name && !moduleTitle) {
+                        setModuleTitle(v.name.replace(/\.[^/.]+$/, ""));
+                      }
+                    }}
+                    onClearVideo={() => {
+                      setSelectedMuxVideo(null);
+                    }}
+                  />
                 </div>
 
                 {/* Practice Questions Section */}
