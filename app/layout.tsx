@@ -26,11 +26,11 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: "Ancraze English Academy | Best Spoken English Course in Bangla",
-    template: "%s | Ancraze English Academy",
+    default: "Spoken English Course in Bangla | ANCRAZE",
+    template: "%s | ANCRAZE",
   },
   description:
-    "Master spoken English in Bangla with Ancraze. Learn sentence formation effortlessly through our 20 Codes Method, 1-on-1 personal speaking trainers, 24/7 app access, and daily practice.",
+    "Learn to speak English confidently with ANCRAZE, an online spoken English course taught in Bengali. Practise with personal speaking trainers, our 20 Codes Method and 24/7 app access.",
   applicationName: "Ancraze English Academy",
   keywords: [
     "spoken english course in bangla",
@@ -140,7 +140,16 @@ export default function RootLayout({
           "https://apps.apple.com/in/app/ancraze/id6773675253",
         ],
       },
-      {
+          {
+      "@type": "WebSite",
+      "@id": `${SITE_URL}/#website`,
+      "url": SITE_URL,
+      "name": "Ancraze English Academy",
+      "publisher": {
+        "@id": `${SITE_URL}/#organization`
+      },
+      "inLanguage": "bn-IN"
+    },{
         "@type": "Course",
         "@id": `${SITE_URL}/#course-30day`,
         name: "30-Day Foundational Spoken English Course in Bangla",

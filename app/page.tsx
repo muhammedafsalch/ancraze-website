@@ -248,16 +248,17 @@ function Hero() {
             </div>
 
             {/* Main Headline */}
-            <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black text-slate-900 tracking-tight leading-[1.12]">
-              <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#2A0066] via-[#5B13B9] to-[#7928CA]">
-                Speak English
-              </span>{" "}
-              with our 20 Codes.
-            </h1>
+<h1 className="text-4xl sm:text-5xl lg:text-6xl font-black text-slate-900 tracking-tight leading-[1.12]">
+  <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#2A0066] via-[#5B13B9] to-[#7928CA]">
+    Speak English Through Bangla 
+  </span>{" "}
+  with Our 20 Codes Method
+</h1>
+
 
             {/* Subtitle */}
             <p className="text-slate-600 text-base sm:text-lg font-medium leading-relaxed max-w-2xl mx-auto lg:mx-0">
-              <strong className="text-slate-900 font-bold">Stop memorising. Start speaking.</strong> Develop real-life English-speaking skills in Bangla through our 20 Codes Method, personal speaking trainers and structured daily practice. All lessons and concepts are taught clearly in Bangla for effortless learning.
+              <strong className="text-slate-900 font-bold">Join ANCRAZE's online spoken English course in Bangla.</strong> Learn to speak English from the basics with our unique 20 Codes Method, personal speaking trainers and daily English speaking practice. Build confidence and improve your everyday English communication skills through guided online classes. 
             </p>
 
             {/* Action Buttons */}
