@@ -47,7 +47,7 @@ export async function GET(
       const userEnrolledCourses = userData.enrolledCourses || [];
       const userRole = userData.role || "user";
 
-      if (userEnrolledCourses.includes(id) || userRole === "admin" || userRole === "superadmin") {
+      if (userEnrolledCourses.includes(id) || userRole === "admin" || userRole === "superadmin" || userRole === "trainer") {
         isEnrolled = true;
       }
 
@@ -85,13 +85,6 @@ export async function GET(
 
       const userData = userSnapshot.docs[0].data();
 
-      // Device Verification
-      if (userData.deviceId && userData.deviceId !== deviceId) {
-        return NextResponse.json(
-          { error: "Access denied: Logged in on another device" },
-          { status: 403 }
-        );
-      }
 
       // Check if user is blocked
       if (userData.isBlocked === true) {
@@ -105,7 +98,7 @@ export async function GET(
       const userEnrolledCourses = userData.enrolledCourses || [];
       const userRole = userData.role || "user";
       
-      if (userEnrolledCourses.includes(id) || userRole === "admin" || userRole === "superadmin") {
+      if (userEnrolledCourses.includes(id) || userRole === "admin" || userRole === "superadmin" || userRole === "trainer") {
         isEnrolled = true;
       }
 

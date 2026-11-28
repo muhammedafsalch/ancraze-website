@@ -38,20 +38,13 @@ export async function GET(request: NextRequest) {
 
         const userData = userSnapshot.docs[0].data();
 
-        // Security Check: Device Verification
-        if (userData.deviceId && userData.deviceId !== deviceId) {
-            return NextResponse.json(
-                { error: 'Access denied: Your already login in another device' },
-                { status: 403 }
-            );
-        }
 
         const enrolledCourseIds = userData.enrolledCourses || [];
 
         // If courseId is provided, fetch only that specific course
         if (courseId) {
-            // Check if student is enrolled in this course
-            if (!enrolledCourseIds.includes(courseId)) {
+            const isTrainerOrAdmin = userData.role === 'trainer' || userData.role === 'admin' || userData.role === 'superadmin';
+            if (!isTrainerOrAdmin && !enrolledCourseIds.includes(courseId)) {
                 return NextResponse.json(
                     { error: 'Access denied: You are not enrolled in this course' },
                     { status: 403 }

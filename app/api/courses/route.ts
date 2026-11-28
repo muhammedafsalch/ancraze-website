@@ -184,13 +184,6 @@ export async function GET(request: NextRequest) {
       currentUserId = userSnapshot.docs[0].id;
       userEnrolledCourses = userData.enrolledCourses || [];
 
-      // Device Verification
-      if (userData.deviceId && userData.deviceId !== deviceId) {
-        return NextResponse.json(
-          { error: 'Access denied: Your already login in another device' },
-          { status: 403 }
-        );
-      }
     }
 
     let hasPurchased = false;
@@ -198,8 +191,13 @@ export async function GET(request: NextRequest) {
       const pUserId = searchParams.get('userId');
       
       const checkEnrolled = (uData: any) => {
-        // Admins automatically have access to all content
-        if (uData.role === 'admin') return true;
+        // Admins, Superadmins, and Trainers automatically have access to all content
+        if (
+          uData.role === 'admin' ||
+          uData.role === 'superadmin' ||
+          uData.role === 'trainer' ||
+          uData.isTrainerPreviewAccount === true
+        ) return true;
         // Check if course is in student's enrolled list
         return uData.enrolledCourses && uData.enrolledCourses.includes(courseId);
       };

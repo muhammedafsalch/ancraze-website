@@ -53,18 +53,8 @@ export async function POST(request: NextRequest) {
             );
         }
 
-        // Security Check: Single Device Login
-        if (userData.deviceId && userData.deviceId !== deviceId) {
-            return NextResponse.json(
-                { error: 'Your already login in another device' },
-                { status: 403 }
-            );
-        }
-
-        // If no deviceId stored yet, store it
-        if (!userData.deviceId) {
-            await userDoc.ref.update({ deviceId });
-        }
+        // Device ID is diagnostic metadata only; course progress is account-scoped.
+        await userDoc.ref.update({ deviceId, lastLoginAt: new Date() });
 
         const uid = userData.uid;
         const enrolledCourses = userData.enrolledCourses || [];
@@ -109,10 +99,10 @@ export async function POST(request: NextRequest) {
             email: authData.email,
             fullName: userData.fullName || '',
             loginId: userData.loginId || loginId,
-            role: 'student',
+            role: userData.role || 'student',
             isBlocked: userData.isBlocked || false,
             enrolledCourses,
-            deviceId: userData.deviceId || deviceId,
+            deviceId,
             createdAt: userData.createdAt || null,
             createdByAdminName: userData.createdByAdminName || null,
             photoURL: userData.photoURL || null,
